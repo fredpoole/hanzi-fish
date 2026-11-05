@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanzi Fish</title>
+<style>
+  :root { --ink:#0d2b40; --sea:#0b4a6f; --accent:#ff8a3d; --good:#2fbf71; --bad:#e5484d; --warn:#e8a200; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#073452; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; color:var(--ink); }
+  canvas { display:block; touch-action:none; cursor:crosshair; }
+  .hidden { display:none !important; }
+  .cjk { font-family:"KaiTi","STKaiti","PingFang SC","Microsoft YaHei","Noto Sans SC",serif; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:flex-start;
+         padding:12px 16px; pointer-events:none; gap:12px; }
+  #hud button { pointer-events:auto; }
+  .stats { color:#fff; font-size:17px; font-weight:600; text-shadow:0 2px 4px rgba(0,0,0,.4); min-width:120px; line-height:1.45; }
+  .stats b { font-size:20px; }
+  .stats.right { text-align:right; }
+  #lives { font-size:22px; letter-spacing:2px; }
+  #card { background:#fffdf7; border-radius:18px; padding:8px 28px 10px; text-align:center; position:relative; pointer-events:auto;
+          box-shadow:0 6px 20px rgba(0,0,0,.3); border:3px solid var(--accent); min-width:170px; }
+  #prompt { font-size:12px; text-transform:uppercase; letter-spacing:.1em; color:#7a8a96; font-weight:700; }
+  #hanzi { font-size:clamp(40px, 9vw, 66px); font-weight:700; line-height:1.1; }
+  #hanzi.listen { cursor:pointer; }
+  #pinyin { font-size:20px; color:#c25a12; font-weight:600; min-height:24px; }
+  #progress { height:8px; background:#e6edf2; border-radius:4px; margin-top:6px; overflow:hidden; }
+  #progressBar { height:100%; width:0; background:var(--good); transition:width .3s; }
+  #progressText { font-size:12px; color:#6b7f8e; font-weight:700; margin-top:2px; }
+  .cardBtns { position:absolute; right:-16px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; }
+  .round { width:36px; height:36px; border-radius:50%; border:none; background:var(--accent); color:#fff; font-size:16px;
+           cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.3); }
+  .round:hover { filter:brightness(1.1); }
+  .round.small { font-size:12px; font-weight:700; }
+  .shake { animation:shake .4s; }
+  .pop { animation:pop .35s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)} 40%{transform:translateX(10px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(6px)} }
+  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.12)} 100%{transform:scale(1)} }
+
+  /* ---------- Screens ---------- */
+  .screen { position:fixed; inset:0; display:flex; align-items:flex-start; justify-content:center; padding:16px;
+            background:rgba(3,30,50,.55); backdrop-filter:blur(3px); overflow-y:auto; }
+  .panel { background:#fffdf7; border-radius:22px; padding:26px 30px; max-width:560px; width:100%;
+           box-shadow:0 12px 40px rgba(0,0,0,.4); margin:auto; }
+  .panel.wide { max-width:760px; }
+  h1 { margin:0 0 4px; font-size:38px; color:var(--sea); }
+  h1 span { color:var(--accent); }
+  h2 { margin:0 0 12px; color:var(--sea); }
+  h3 { margin:18px 0 8px; color:var(--sea); }
+  .sub { margin:0 0 16px; color:#4c6070; line-height:1.5; }
+  .how { background:#eef7fc; border-radius:12px; padding:12px 16px; margin-bottom:16px; font-size:15px; line-height:1.6; }
+  .how div { display:flex; gap:10px; }
+  .field { display:block; font-weight:600; margin:12px 0; }
+  .field > select, .field > input { margin-top:6px; }
+  label.row { display:flex; align-items:center; gap:10px; margin:8px 0; font-weight:600; }
+  select, textarea, input[type=text] { font:inherit; font-size:16px; padding:8px 10px; border-radius:10px; border:2px solid #c9d7e1; width:100%; background:#fff; }
+  textarea { min-height:140px; resize:vertical; }
+  .modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .mode { border:2px solid #c9d7e1; border-radius:12px; padding:10px 12px; cursor:pointer; font-weight:400; display:block; }
+  .mode input { margin-right:6px; }
+  .mode b { font-size:16px; }
+  .mode small { display:block; color:#6b7f8e; margin-top:4px; line-height:1.35; }
+  .mode:has(input:checked) { border-color:var(--accent); background:#fff4ec; }
+  .hint { font-size:13px; color:#6b7f8e; margin:4px 0 0; }
+  .err { color:var(--bad); font-weight:600; font-size:14px; min-height:18px; margin-top:6px; }
+  .warn { color:#9a6b00; font-size:13px; margin-top:6px; }
+  .btn { display:inline-block; font:inherit; font-size:19px; font-weight:700; padding:12px 26px; border-radius:14px; border:none;
+         background:var(--accent); color:#fff; cursor:pointer; box-shadow:0 4px 0 #c25a12; margin-top:8px; }
+  .btn:active { transform:translateY(2px); box-shadow:0 2px 0 #c25a12; }
+  .btn.alt { background:#5b7a90; box-shadow:0 4px 0 #3d5566; }
+  .btn.green { background:var(--good); box-shadow:0 4px 0 #1f8a50; }
+  .btns { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:14px; }
+  .center { text-align:center; }
+
+  /* ---------- Report ---------- */
+  .bigstats { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px; text-align:center; margin:14px 0; }
+  .bigstats > div { background:#eef7fc; border-radius:12px; padding:10px 6px; }
+  .bigstats b { display:block; font-size:28px; color:var(--sea); }
+  .bigstats span { font-size:12px; color:#6b7f8e; text-transform:uppercase; letter-spacing:.06em; }
+  .stars { font-size:40px; letter-spacing:6px; text-align:center; margin:4px 0 0; }
+  .verdict { text-align:center; font-size:18px; font-weight:600; color:#4c6070; margin:4px 0 0; }
+  .meta { text-align:center; color:#6b7f8e; font-size:14px; }
+  .meta b { color:var(--ink); }
+  table { width:100%; border-collapse:collapse; font-size:16px; }
+  th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:#6b7f8e; padding:6px 8px; border-bottom:2px solid #c9d7e1; }
+  td { padding:6px 8px; border-bottom:1px solid #e6edf2; vertical-align:middle; }
+  td.h { font-size:24px; font-weight:700; white-space:nowrap; }
+  td.p { color:#c25a12; white-space:nowrap; }
+  td.n { text-align:center; font-weight:700; }
+  td.conf { font-size:13px; color:#6b7f8e; }
+  .chip { display:inline-block; padding:3px 10px; border-radius:20px; font-size:13px; font-weight:700; white-space:nowrap; }
+  .chip.great { background:#dff6e8; color:#1a7a45; }
+  .chip.ok { background:#fff1cc; color:#8a6200; }
+  .chip.bad { background:#ffe0e0; color:#b4262b; }
+  .chip.none { background:#eceff2; color:#6b7f8e; }
+  .tableWrap { overflow-x:auto; }
+  .lvlStats { display:flex; justify-content:space-around; text-align:center; margin:14px 0; }
+  .lvlStats b { display:block; font-size:28px; color:var(--sea); }
+  .lvlStats span { font-size:12px; color:#6b7f8e; text-transform:uppercase; }
+
+  @media (max-width: 600px) {
+    #hud { padding:8px; gap:6px; }
+    .stats { min-width:0; font-size:13px; }
+    .stats b { font-size:16px; }
+    #lives { font-size:15px; letter-spacing:0; }
+    #card { padding:6px 20px 8px; min-width:120px; }
+    .panel { padding:20px 16px; }
+    h1 { font-size:30px; }
+    .modes { grid-template-columns:1fr; }
+    td.conf, th.conf { display:none; }
+  }
+
+  /* ---------- Printing the report ---------- */
+  @media print {
+    html, body { overflow:visible; height:auto; background:#fff; }
+    canvas, #hud, .noprint, .screen:not(#reportScreen) { display:none !important; }
+    #reportScreen { position:static; background:none; backdrop-filter:none; padding:0; display:block; overflow:visible; }
+    #reportScreen .panel { box-shadow:none; max-width:none; padding:0; }
+    .bigstats > div { border:1px solid #c9d7e1; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="stats left">
+    <div>Score <b id="score">0</b></div>
+    <div>Level <b id="level">1</b></div>
+    <div>Streak <b id="streak">0</b></div>
+    <div>Speed <b id="speed">×1.0</b></div>
+  </div>
+  <div id="card">
+    <div id="prompt">Eat the fish that means…</div>
+    <div id="hanzi" class="cjk">猫</div>
+    <div id="pinyin">māo</div>
+    <div id="progress"><div id="progressBar"></div></div>
+    <div id="progressText">0 / 10 words</div>
+    <div class="cardBtns">
+      <button class="round" id="speakBtn" title="Hear it again (L)">🔊</button>
+      <button class="round small" id="pyBtn" title="Show/hide pinyin (P)">拼</button>
+    </div>
+  </div>
+  <div class="stats right">
+    <div id="lives"></div>
+    <button class="round" id="pauseBtn" title="Pause (Esc)" style="margin-top:6px">⏸</button>
+  </div>
+</div>
+
+<!-- Start screen -->
+<div id="startScreen" class="screen">
+  <div class="panel">
+    <h1>Hanzi Fish <span class="cjk">汉字鱼</span></h1>
+    <p class="sub">Eat the fish with the right answer to grow. Each level ends when you've eaten <b>every word</b> in the list at least once!</p>
+    <div class="how">
+      <div>🐟 <span>Move with the <b>mouse</b>, <b>finger</b>, or <b>arrow keys / WASD</b>.</span></div>
+      <div>✅ <span>Right fish → you grow and score points. Fish swim faster the more you eat!</span></div>
+      <div>❌ <span>Wrong fish → you shrink and lose a heart.</span></div>
+      <div>🦈 <span>Big dark fish with teeth will eat <i>you</i>. Stay away!</span></div>
+    </div>
+
+    <label class="field">Your name
+      <input type="text" id="playerName" maxlength="40" placeholder="Type your name for your report">
+    </label>
+
+    <div class="field">Game mode
+      <div class="modes">
+        <label class="mode"><input type="radio" name="mode" value="read"><b>👀 Read</b>
+          <small>See the Chinese word, eat the fish with the <b>English</b> meaning.</small></label>
+        <label class="mode"><input type="radio" name="mode" value="listen"><b>👂 Listen</b>
+          <small>Hear the word spoken, eat the fish with the matching <b>characters</b>.</small></label>
+      </div>
+      <div class="warn hidden" id="voiceWarn">⚠️ No Chinese voice was found on this device, so words may not be spoken. Try the Edge or Chrome browser, or turn on pinyin as a hint.</div>
+    </div>
+
+    <label class="field">Word list
+      <select id="wordSet"></select>
+    </label>
+    <div id="customBox" class="hidden">
+      <textarea id="customText" placeholder="One word per line:  Chinese, pinyin, English&#10;猫, māo, cat&#10;狗, gǒu, dog&#10;鸟, niǎo, bird&#10;鱼, yú, fish"></textarea>
+      <p class="hint">One word per line: <b>Chinese, pinyin, English</b> (pinyin optional). Commas or tabs work, so you can paste from a spreadsheet. At least 4 words.</p>
+    </div>
+    <label class="row"><input type="checkbox" id="optPinyin"> Show pinyin</label>
+    <label class="row" id="speakRow"><input type="checkbox" id="optSpeak"> Read each word aloud</label>
+    <label class="row"><input type="checkbox" id="optSfx"> Sound effects</label>
+    <div class="err" id="startErr"></div>
+    <div class="center"><button class="btn" id="startBtn">Start swimming!</button></div>
+  </div>
+</div>
+
+<!-- Pause screen -->
+<div id="pauseScreen" class="screen hidden">
+  <div class="panel center">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="pauseReportBtn">Finish &amp; see my report</button>
+    </div>
+  </div>
+</div>
+
+<!-- Level complete screen -->
+<div id="levelScreen" class="screen hidden">
+  <div class="panel center">
+    <h2 id="lvlTitle">Level 1 complete! 🎉</h2>
+    <p class="sub" id="lvlSub">You ate every word at least once.</p>
+    <div class="lvlStats">
+      <div><b id="lvlWords">10</b><span>Words</span></div>
+      <div><b id="lvlMistakes">0</b><span>Mistakes</span></div>
+      <div><b id="lvlAcc">100%</b><span>Accuracy</span></div>
+      <div><b id="lvlTime">0:00</b><span>Time</span></div>
+    </div>
+    <p class="sub">Next level: fish swim faster and more big fish appear. You get a heart back! ❤️</p>
+    <div class="btns">
+      <button class="btn green" id="nextLvlBtn">Next level ▶</button>
+      <button class="btn alt" id="lvlReportBtn">Finish &amp; see my report</button>
+    </div>
+  </div>
+</div>
+
+<!-- Report screen -->
+<div id="reportScreen" class="screen hidden">
+  <div class="panel wide">
+    <h2 class="center" id="rTitle">Game report</h2>
+    <div class="meta" id="rMeta"></div>
+    <div class="stars" id="rStars"></div>
+    <div class="verdict" id="rVerdict"></div>
+    <div class="bigstats">
+      <div><b id="rScore">0</b><span>Score</span></div>
+      <div><b id="rAcc">0%</b><span>Accuracy</span></div>
+      <div><b id="rLevels">0</b><span>Levels done</span></div>
+      <div><b id="rLearned">0/0</b><span>Words eaten</span></div>
+      <div><b id="rStreak">0</b><span>Best streak</span></div>
+      <div><b id="rTime">0:00</b><span>Time played</span></div>
+    </div>
+    <div id="rPractice"></div>
+    <h3>Every word</h3>
+    <div class="tableWrap"><table id="rTable"></table></div>
+    <p class="hint" id="rFoot"></p>
+    <div class="btns noprint">
+      <button class="btn green" id="printBtn">🖨️ Print / save as PDF</button>
+      <button class="btn" id="againBtn">Play again</button>
+      <button class="btn alt" id="menuBtn">Change settings</button>
+    </div>
+  </div>
+</div>
+
+<script src="words.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
